@@ -20,6 +20,8 @@
 package ginx
 
 import (
+	"cmp"
+
 	"github.com/gin-gonic/gin"
 	"go.opentelemetry.io/otel/trace"
 
@@ -55,6 +57,16 @@ func GetUserID(c *gin.Context) string {
 // SetUserID ...
 func SetUserID(c *gin.Context, userID string) {
 	c.Set(common.UserIDCtxKey, userID)
+}
+
+// GetUserDisplayName 获取用户展示名，缺失时使用用户 ID
+func GetUserDisplayName(c *gin.Context) string {
+	return cmp.Or(c.GetString(common.UserDisplayNameKey), GetUserID(c))
+}
+
+// SetUserDisplayName 设置用户展示名
+func SetUserDisplayName(c *gin.Context, displayName string) {
+	c.Set(common.UserDisplayNameKey, displayName)
 }
 
 // GetLang ...

@@ -29,9 +29,10 @@ const (
 
 // UserInfo 用户信息
 type UserInfo struct {
-	ID         string
-	Token      string
-	AuthSource string
+	ID          string
+	DisplayName string
+	Token       string
+	AuthSource  string
 }
 
 // AuthBackend 认证后端

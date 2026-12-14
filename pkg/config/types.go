@@ -164,6 +164,8 @@ type PlatformConfig struct {
 	AppID string
 	// 蓝鲸应用密钥
 	AppSecret string
+	// 调用蓝鲸网关时使用的应用所属租户 ID
+	AppTenantID string
 	// 模块名称
 	ModuleName string
 	// 运行环境：stag 预发布环境，prod 生产环境

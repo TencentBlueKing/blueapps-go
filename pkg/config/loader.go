@@ -98,9 +98,16 @@ func loadPlatformConfigFromEnv() (PlatformConfig, error) {
 		Region:     envx.Get("BKPAAS_ENGINE_REGION", "default"),
 		CryptoType: envx.Get("BKPAAS_BK_CRYPTO_TYPE", "CLASSIC"),
 		BkDomain:   getBkDomainFromEnv(),
-		ApiUrlTmpl: envx.Get("BKPAAS_API_URL_TMPL", "http://{api_name}.apigw.example.com"),
+		ApiUrlTmpl: envx.Get("BK_API_URL_TMPL", "http://{api_name}.apigw.example.com"),
 		BkPlatUrl:  loadBkPlatUrlFromEnv(),
 	}
+
+	tenantID, configured := os.LookupEnv("BKPAAS_APP_TENANT_ID")
+	// 多租户模式下，PaaS 为全租户应用注入空值，调用网关时使用所属的运营租户。
+	if configured && tenantID == "" && envx.GetBool("BKPAAS_MULTI_TENANT_MODE") {
+		tenantID = "system"
+	}
+	cfg.AppTenantID = tenantID
 
 	var err error
 	cfg.Addons, err = loadAddonsConfigFromEnv()

@@ -5,6 +5,8 @@ platform:
   appID: blueapps-go
   # 蓝鲸应用密钥
   appSecret: <masked>
+  # 应用所属租户 ID（单租户应用可留空，全租户应用填 system）
+  appTenantID: ""
   # 应用模块名称
   moduleName: default
   # 运行环境

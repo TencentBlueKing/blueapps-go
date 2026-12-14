@@ -68,7 +68,7 @@ func GetObjStoragePage(c *gin.Context) {
 func renderHTML(c *gin.Context, name string, data gin.H) {
 	data = lo.Assign(data, gin.H{
 		"appID": config.G.Platform.AppID,
-		"user":  ginx.GetUserID(c),
+		"user":  ginx.GetUserDisplayName(c),
 		"lang":  ginx.GetLang(c),
 	})
 	c.HTML(http.StatusOK, name, data)
