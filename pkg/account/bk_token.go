@@ -19,14 +19,17 @@
 package account
 
 import (
+	"cmp"
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-resty/resty/v2"
 	"github.com/pkg/errors"
-	"github.com/spf13/cast"
 
 	"github.com/TencentBlueKing/blueapps-go/pkg/config"
 	slogresty "github.com/TencentBlueKing/blueapps-go/pkg/logging/slog-resty"
@@ -56,31 +59,55 @@ func (b *BkTokenAuthBackend) GetUserToken(c *gin.Context) (string, error) {
 
 // GetUserInfo 获取用户信息
 func (b *BkTokenAuthBackend) GetUserInfo(c *gin.Context, token string) (*UserInfo, error) {
-	getUserInfoUrl := fmt.Sprintf("%s/accounts/get_user/", config.G.Platform.BkPlatUrl.BkLogin)
+	endpoint := strings.ReplaceAll(config.G.Platform.ApiUrlTmpl, "{api_name}", "bk-login")
+	userInfoURL := strings.TrimRight(endpoint, "/") + "/prod/login/api/v3/open/bk-tokens/userinfo/"
+	authorization, _ := json.Marshal(map[string]string{
+		"bk_app_code":   config.G.Platform.AppID,
+		"bk_app_secret": config.G.Platform.AppSecret,
+	})
 
 	client := resty.New().SetLogger(slogresty.New(c.Request.Context())).SetTimeout(10 * time.Second)
+	client.SetRedirectPolicy(resty.NoRedirectPolicy())
 
-	respData := map[string]any{}
-	_, err := client.R().
+	var respData struct {
+		Data struct {
+			UserID      string `json:"bk_username"`
+			LoginName   string `json:"login_name"`
+			DisplayName string `json:"display_name"`
+		} `json:"data"`
+	}
+	req := client.R().
+		SetContext(c.Request.Context()).
+		SetHeader("X-Bkapi-Authorization", string(authorization)).
 		SetQueryParams(map[string]string{"bk_token": token}).
 		ForceContentType("application/json").
-		SetResult(&respData).
-		Get(getUserInfoUrl)
+		SetResult(&respData)
+	if tenantID := config.G.Platform.AppTenantID; tenantID != "" {
+		req.SetHeader("X-Bk-Tenant-Id", tenantID)
+	}
+
+	resp, err := req.Get(userInfoURL)
 	if err != nil {
-		return nil, err
+		// 避免将 URL 中的 bk_token 写入日志。
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
+		return nil, errors.Wrap(err, "bk-login userinfo request failed")
 	}
-
-	if retCode, cErr := cast.ToIntE(respData["code"]); cErr != nil {
-		return nil, errors.Errorf("get user info api %s return code isn't integer", getUserInfoUrl)
-	} else if retCode != 0 {
-		return nil, errors.Errorf("failed to get user info from %s, message: %s", getUserInfoUrl, respData["message"])
+	if resp.StatusCode() != http.StatusOK {
+		return nil, errors.Errorf("bk-login userinfo failed, status code: %d", resp.StatusCode())
 	}
-
-	data, ok := respData["data"].(map[string]any)
-	if !ok {
-		return nil, errors.Errorf("failed to get user info from %s, response data not json format", getUserInfoUrl)
+	user := respData.Data
+	if user.UserID == "" {
+		return nil, errors.New("bk-login returned empty bk_username")
 	}
-	return &UserInfo{ID: data["username"].(string), Token: token, AuthSource: b.Name()}, nil
+	return &UserInfo{
+		ID:          user.UserID,
+		DisplayName: cmp.Or(strings.TrimSpace(user.DisplayName), strings.TrimSpace(user.LoginName)),
+		Token:       token,
+		AuthSource:  b.Name(),
+	}, nil
 }
 
 var _ AuthBackend = (*BkTokenAuthBackend)(nil)

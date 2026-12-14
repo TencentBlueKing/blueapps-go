@@ -56,6 +56,9 @@ const (
 	// UserIDKey user id 在 context / session 中的 key
 	UserIDKey = "user_id"
 
+	// UserDisplayNameKey 用户展示名在 context / session 中的 key
+	UserDisplayNameKey = "user_display_name"
+
 	// UserTokenKey user token 在 cookies / session 中的 key
 	UserTokenKey = "user_token"
 

@@ -45,6 +45,8 @@ func UserAuth(authBackends []account.AuthBackend) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ctx := c.Request.Context()
 		session := sessions.Default(c)
+		userID, _ := session.Get(common.UserIDKey).(string)
+		displayName, hasDisplayName := session.Get(common.UserDisplayNameKey).(string)
 
 		var err error
 		var userToken string
@@ -59,9 +61,10 @@ func UserAuth(authBackends []account.AuthBackend) gin.HandlerFunc {
 				continue
 			}
 
-			// 用户凭证信息与 Session 中的一致 -> 直接通过
-			if userToken == session.Get(common.UserTokenKey) {
-				setUserIDInContext(c, session.Get(common.UserIDKey).(string))
+			// 旧版 BkToken 会话缺少展示名，首次访问时重新获取用户信息。
+			_, isBkToken := backend.(*account.BkTokenAuthBackend)
+			if userToken == session.Get(common.UserTokenKey) && userID != "" && (!isBkToken || hasDisplayName) {
+				setUserInContext(c, userID, displayName)
 				c.Next()
 				return
 			}
@@ -86,8 +89,9 @@ func UserAuth(authBackends []account.AuthBackend) gin.HandlerFunc {
 		}
 
 		// 获取到用户凭证信息 -> 设置 context & session -> 通过
-		setUserIDInContext(c, userInfo.ID)
+		setUserInContext(c, userInfo.ID, userInfo.DisplayName)
 		session.Set(common.UserIDKey, userInfo.ID)
+		session.Set(common.UserDisplayNameKey, userInfo.DisplayName)
 		session.Set(common.UserTokenKey, userInfo.Token)
 		session.Set(common.UserAuthSourceKey, userInfo.AuthSource)
 		_ = session.Save()
@@ -123,12 +127,12 @@ func getFullRequestURL(c *gin.Context) string {
 }
 
 // 在 Context 中设置用户信息
-func setUserIDInContext(c *gin.Context, userID string) {
+func setUserInContext(c *gin.Context, userID, displayName string) {
 	ctx := c.Request.Context()
 	// 在 context 中设置 UserID
 	c.Request = c.Request.WithContext(
 		context.WithValue(ctx, common.UserIDCtxKey, userID),
 	)
-	// 在 gin.Context 中设置 UserID
 	ginx.SetUserID(c, userID)
+	ginx.SetUserDisplayName(c, displayName)
 }
